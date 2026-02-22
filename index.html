@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Paste Reader</title>
+
+<link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+<script src="assets/vendor/jsqr/jsQR.js"></script>
+
+<style>
+#pasteArea {
+    border: 2px dashed #6c757d;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+}
+#preview {
+    max-width: 100%;
+    margin-top: 15px;
+}
+</style>
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+<div class="card shadow">
+<div class="card-body">
+
+<h4>Paste QR Image (CTRL + V)</h4>
+
+<div id="pasteArea" class="mb-3 bg-white">
+Click here and press <strong>CTRL + V</strong>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6 text-center">
+        <img id="preview" 
+             class="img-fluid rounded shadow-sm d-none"
+             style="max-height:300px; object-fit:contain;">
+    </div>
+</div>
+
+<hr>
+
+<h5>Decoded Result</h5>
+<div id="result" class="border p-3 bg-light mb-3"></div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <button id="pasteBtn" class="btn btn-secondary">Paste Image</button>
+    <button id="copyBtn" class="btn btn-primary" disabled>Copy</button>
+    <button id="openBtn" class="btn btn-success" disabled>Open in New Tab</button>
+</div>
+
+</div>
+</div>
+</div>
+
+<script>
+    const pasteArea = document.getElementById('pasteArea');
+    const preview = document.getElementById('preview');
+    const result = document.getElementById('result');
+    const copyBtn = document.getElementById('copyBtn');
+    const openBtn = document.getElementById('openBtn');
+    const pasteBtn = document.getElementById('pasteBtn');
+
+    let decodedText = "";
+
+    // ===============================
+    // Reusable QR Decoder Function
+    // ===============================
+    function decodeQRFromImage(imageSrc) {
+
+        preview.src = imageSrc;
+        preview.classList.remove("d-none");
+
+        const img = new Image();
+        img.src = imageSrc;
+
+        img.onload = function () {
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d");
+
+            canvas.width = img.width;
+            canvas.height = img.height;
+
+            ctx.drawImage(img, 0, 0);
+
+            const imageData = ctx.getImageData(
+                0,
+                0,
+                canvas.width,
+                canvas.height
+            );
+
+            const code = jsQR(
+                imageData.data,
+                imageData.width,
+                imageData.height
+            );
+
+            if (code) {
+                decodedText = code.data;
+
+                result.innerHTML =
+                    "<div class='alert alert-success'>" +
+                    decodedText +
+                    "</div>";
+
+                copyBtn.disabled = false;
+
+                try {
+                    new URL(decodedText);
+                    openBtn.disabled = false;
+                } catch {
+                    openBtn.disabled = true;
+                }
+
+            } else {
+                result.innerHTML =
+                    "<div class='alert alert-danger'>No QR code detected.</div>";
+                copyBtn.disabled = true;
+                openBtn.disabled = true;
+            }
+        };
+    }
+
+    // ===============================
+    // CTRL + V Paste Support
+    // ===============================
+    pasteArea.addEventListener('click', () => pasteArea.focus());
+
+    pasteArea.addEventListener('paste', function (event) {
+        const items = event.clipboardData.items;
+
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf("image") !== -1) {
+                const blob = items[i].getAsFile();
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    decodeQRFromImage(e.target.result);
+                };
+                reader.readAsDataURL(blob);
+            }
+        }
+    });
+
+    // ===============================
+    // Paste Button (Clipboard API)
+    // ===============================
+    pasteBtn.addEventListener("click", async function () {
+
+        try {
+            const clipboardItems = await navigator.clipboard.read();
+
+            for (const item of clipboardItems) {
+                for (const type of item.types) {
+
+                    if (type.startsWith("image/")) {
+                        const blob = await item.getType(type);
+                        const reader = new FileReader();
+
+                        reader.onload = function (e) {
+                            decodeQRFromImage(e.target.result);
+                        };
+
+                        reader.readAsDataURL(blob);
+                        return;
+                    }
+                }
+            }
+
+            alert("No image found in clipboard.");
+
+        } catch (err) {
+            alert("Clipboard access denied or not supported in this browser.");
+        }
+    });
+
+    // ===============================
+    // Copy to clipboard
+    // ===============================
+    copyBtn.addEventListener("click", async function () {
+        await navigator.clipboard.writeText(decodedText);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => copyBtn.textContent = "Copy", 1500);
+    });
+
+    // ===============================
+    // Open in new tab
+    // ===============================
+    openBtn.addEventListener("click", function () {
+        window.open(decodedText, "_blank");
+    });
+</script>
+
+</body>
+</html>
